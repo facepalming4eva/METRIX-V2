@@ -750,10 +750,100 @@ def build_report(a: dict, source_name: str, currency: str):
 
 
 def build_html_report(report_text: str, source_name: str):
-    escaped = html.escape(report_text)
-    return f"""<!doctype html><html><head><meta charset='utf-8'><title>METRIX Report</title>
-    <style>body{{margin:0;background:#f3f6fb;color:#18283d;font-family:Inter,Segoe UI,Arial,sans-serif}}.wrap{{max-width:1050px;margin:38px auto;background:white;border:1px solid #e3eaf3;border-radius:22px;padding:42px 50px;box-shadow:0 14px 40px rgba(20,36,59,.08)}}.brand{{color:#3b82f6;font-size:12px;letter-spacing:3px;font-weight:800}}h1{{color:#14243b;font-size:30px;margin:8px 0}}.meta{{color:#718096;font-size:13px;margin-bottom:30px}}pre{{white-space:pre-wrap;word-break:normal;line-height:1.65;font-family:Inter,Segoe UI,Arial,sans-serif;font-size:14px;color:#35445a}}.foot{{border-top:1px solid #e3eaf3;padding-top:16px;color:#718096;font-size:11px;margin-top:28px}}</style></head>
-    <body><div class='wrap'><div class='brand'>◈ METRIX / COMMERCIAL INTELLIGENCE</div><h1>Management Intelligence Report</h1><div class='meta'>Source: {html.escape(source_name)} · Generated {datetime.now().strftime('%d %b %Y, %H:%M')}</div><pre>{escaped}</pre><div class='foot'>Confidential business analysis · Generated from the selected dataset in METRIX</div></div></body></html>"""
+    """Render the management report as a polished, print-ready HTML document."""
+    lines = report_text.splitlines()
+    metadata = []
+    body = []
+    in_list = None
+    section_open = False
+
+    def close_list():
+        nonlocal in_list
+        if in_list:
+            body.append(f"</{in_list}>")
+            in_list = None
+
+    for raw_line in lines:
+        line = raw_line.strip()
+        if not line or re.fullmatch(r"[=_-]{5,}", line):
+            close_list()
+            continue
+        if line.startswith("END OF REPORT"):
+            close_list()
+            continue
+        if line.startswith(("Source:", "Generated:", "Sales period covered:", "Basis:")):
+            metadata.append(line)
+            continue
+        heading = re.match(r"^(\d+)\.\s+(.+)$", line)
+        if heading and heading.group(2) == heading.group(2).upper():
+            close_list()
+            if section_open:
+                body.append("</section>")
+            body.append(
+                f'<section class="report-section"><div class="section-index">SECTION {heading.group(1).zfill(2)}</div>'
+                f'<h2>{html.escape(heading.group(2).title())}</h2>'
+            )
+            section_open = True
+            continue
+        bullet = re.match(r"^•\s+(.+)$", line)
+        numbered = re.match(r"^(\d+)\.\s+(.+)$", line)
+        if bullet or numbered:
+            list_type = "ul" if bullet else "ol"
+            item = bullet.group(1) if bullet else numbered.group(2)
+            if in_list != list_type:
+                close_list()
+                body.append(f"<{list_type}>")
+                in_list = list_type
+            body.append(f"<li>{html.escape(item)}</li>")
+            continue
+        close_list()
+        if ":" in line:
+            label, remainder = line.split(":", 1)
+            if 1 <= len(label) <= 75 and not label.endswith((".", "?", "!")):
+                body.append(f'<p><strong>{html.escape(label)}:</strong>{html.escape(remainder)}</p>')
+                continue
+        body.append(f"<p>{html.escape(line)}</p>")
+    close_list()
+    if section_open:
+        body.append("</section>")
+    rendered_body = "\n".join(body)
+
+    meta_html = "".join(f'<span class="meta-chip">{html.escape(item)}</span>' for item in metadata)
+    generated = datetime.now().strftime("%d %b %Y")
+    return f"""<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8"><meta name="viewport" content="width=device-width, initial-scale=1">
+<title>METRIX | Management Intelligence Report</title>
+<style>
+:root{{--navy:#14243b;--navy2:#203f65;--blue:#3b82f6;--cyan:#21b8c7;--ink:#24344a;--muted:#68788d;--line:#e3eaf3;--paper:#f3f6fb}}
+*{{box-sizing:border-box}}body{{margin:0;background:var(--paper);color:var(--ink);font-family:Inter,ui-sans-serif,system-ui,-apple-system,"Segoe UI",Arial,sans-serif;line-height:1.58}}
+.page{{max-width:1120px;margin:34px auto;padding:0 22px 44px}}
+.masthead{{background:radial-gradient(circle at 90% 12%,rgba(33,184,199,.3),transparent 25%),linear-gradient(120deg,var(--navy),var(--navy2));color:#fff;border-radius:22px;padding:34px 38px;box-shadow:0 14px 34px rgba(20,36,59,.15)}}
+.brand{{display:flex;align-items:center;gap:12px;color:#bfeff0;font-size:11px;font-weight:800;letter-spacing:.17em;text-transform:uppercase}}
+.brand-mark{{display:inline-flex;width:34px;height:34px;align-items:center;justify-content:center;border-radius:11px;background:linear-gradient(140deg,var(--cyan),var(--blue));color:white;font-size:20px}}
+.kicker{{margin-top:28px;color:#8ee5e6;font-size:11px;font-weight:800;letter-spacing:.16em;text-transform:uppercase}}
+h1{{margin:6px 0 7px;color:#fff;font-size:clamp(27px,4vw,38px);letter-spacing:-.04em;line-height:1.12}}
+.subtitle{{margin:0;color:#d4e1f1;font-size:14px}}.source-name{{margin-top:18px;color:#fff;font-size:13px;font-weight:700}}
+.meta-grid{{display:flex;flex-wrap:wrap;gap:9px;margin:16px 0 24px}}.meta-chip{{display:inline-block;background:#fff;border:1px solid var(--line);border-radius:999px;padding:7px 12px;color:var(--muted);font-size:11px}}
+.report-section{{background:#fff;border:1px solid var(--line);border-radius:17px;padding:23px 27px;margin:14px 0;box-shadow:0 5px 18px rgba(24,49,81,.035);break-inside:avoid}}
+.section-index{{color:var(--blue);font-size:10px;font-weight:850;letter-spacing:.15em;text-transform:uppercase}}
+h2{{margin:4px 0 15px;color:var(--navy);font-size:19px;letter-spacing:-.025em}}
+p{{margin:8px 0;color:#3c4b60;font-size:13px}}p strong{{color:var(--navy)}}ul,ol{{margin:8px 0 8px 20px;padding:0;color:#3c4b60;font-size:13px}}li{{padding:3px 0 3px 4px}}
+.footer{{margin-top:22px;padding:15px 4px;border-top:1px solid #dce5ef;color:#8290a2;font-size:10px;display:flex;justify-content:space-between;gap:16px;flex-wrap:wrap}}
+@media(max-width:650px){{.page{{margin:12px auto;padding:0 10px 24px}}.masthead{{padding:24px 22px}}.report-section{{padding:18px}}}}
+@media print{{body{{background:#fff}}.page{{max-width:none;margin:0;padding:0}}.masthead{{border-radius:0;box-shadow:none;-webkit-print-color-adjust:exact;print-color-adjust:exact}}.report-section{{box-shadow:none;break-inside:avoid;margin:10px 0;padding:18px 20px}}.meta-chip{{background:#f7f9fc}}}}
+</style>
+</head>
+<body><main class="page">
+<header class="masthead"><div class="brand"><span class="brand-mark">◈</span> METRIX / COMMERCIAL INTELLIGENCE</div>
+<div class="kicker">Management reporting</div><h1>Executive &amp; Commercial Analysis</h1>
+<p class="subtitle">A structured review of sales performance, customers, products and data quality.</p>
+<div class="source-name">Source workbook: {html.escape(str(source_name))}</div></header>
+<div class="meta-grid">{meta_html}</div>
+{rendered_body}
+<footer class="footer"><span>METRIX · Commercial Intelligence</span><span>Generated {generated} · Review definitions and limitations before circulation</span></footer>
+</main></body></html>"""
 
 
 def build_excel_export(a: dict):
@@ -920,13 +1010,13 @@ elif page == "Data Setup":
         guess_category = suggestions["category"]
         guess_region = suggestions["region"]
         idx = lambda x: opts.index(x) if x in opts else 0
-        
+        # Keep this selector outside the form so Streamlit reruns immediately
+        # and displays the correct revenue-mapping controls when it changes.
         revenue_mode = st.radio(
             "Sales value source",
             ["Use sales-value column", "Calculate quantity × unit price"],
             horizontal=True,
         )
-
         with st.form("mapping_form"):
             st.markdown("### Map required fields")
             st.caption("Map the date and either a sales-value column or both quantity and unit price. Revenue should represent the value you want METRIX to analyse (for example, ex-factory sales value).")
@@ -935,7 +1025,6 @@ elif page == "Data Setup":
                 date_col = st.selectbox("Transaction date *", opts, index=idx(guess_date))
             with col2:
                 dayfirst = st.checkbox("Dates are day-first (DD/MM/YYYY)", value=True)
-
             if revenue_mode == "Use sales-value column":
                 revenue_col = st.selectbox("Sales / ex-factory value *", opts, index=idx(guess_rev))
                 quantity_col = st.selectbox("Quantity (optional)", opts, index=idx(guess_qty))
@@ -1250,12 +1339,7 @@ elif page == "Management Report":
         st.download_button("Download styled report (.html)", html_report.encode("utf-8"), file_name="METRIX_Management_Report.html", mime="text/html", use_container_width=True)
     with z:
         st.caption("The HTML report can be opened in a browser and printed to PDF. Review the definitions and caveats before circulating it.")
-    st.markdown(
-        f"<div class='report-sheet'><div class='small-label'>METRIX / MANAGEMENT INTELLIGENCE</div>"
-        f"<h3 style='margin:8px 0 0'>Executive and commercial analysis</h3>"
-        f"<pre class='report-pre'>{html.escape(report)}</pre></div>",
-        unsafe_allow_html=True,
-    )
+    st.components.v1.html(html_report, height=1250, scrolling=True)
 
 elif page == "Rule Studio":
     a = analysis
