@@ -920,16 +920,22 @@ elif page == "Data Setup":
         guess_category = suggestions["category"]
         guess_region = suggestions["region"]
         idx = lambda x: opts.index(x) if x in opts else 0
+        
+        revenue_mode = st.radio(
+            "Sales value source",
+            ["Use sales-value column", "Calculate quantity × unit price"],
+            horizontal=True,
+        )
+
         with st.form("mapping_form"):
             st.markdown("### Map required fields")
             st.caption("Map the date and either a sales-value column or both quantity and unit price. Revenue should represent the value you want METRIX to analyse (for example, ex-factory sales value).")
-            col1, col2, col3 = st.columns(3)
+            col1, col2 = st.columns(2)
             with col1:
                 date_col = st.selectbox("Transaction date *", opts, index=idx(guess_date))
             with col2:
-                revenue_mode = st.radio("Sales value source", ["Use sales-value column", "Calculate quantity × unit price"], horizontal=False)
-            with col3:
                 dayfirst = st.checkbox("Dates are day-first (DD/MM/YYYY)", value=True)
+
             if revenue_mode == "Use sales-value column":
                 revenue_col = st.selectbox("Sales / ex-factory value *", opts, index=idx(guess_rev))
                 quantity_col = st.selectbox("Quantity (optional)", opts, index=idx(guess_qty))
